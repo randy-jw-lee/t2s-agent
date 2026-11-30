@@ -4,8 +4,9 @@ import pytest
 from fakes import FakeLlm, ans, sel, system_text
 
 from t2s_agent.catalog import load_catalog
-from t2s_agent.execute import Executor
+from t2s_agent.execute import DuckDBExecutor, ExecutionError, Executor, Row
 from t2s_agent.flow import Result, T2SAgent, ask, build_agent
+from t2s_agent.validate import Issue, IssueKind
 
 GOOD = "SELECT name FROM customers"
 BAD = "SELECT name FROM customers WHERE"
@@ -82,6 +83,56 @@ async def test_max_retries_zero(data_dir: Path) -> None:
     agent, llm = make(data_dir, [sel("customers"), ans(BAD)], max_retries=0)
     result, _ = await ask(agent, "q")
     assert result.attempts == 1 and len(llm.requests) == 2
+
+
+async def test_executor_success(data_dir: Path, db_path: Path) -> None:
+    agent, _ = make(
+        data_dir, [sel("customers"), ans(GOOD)], DuckDBExecutor(db_path)
+    )
+    result, _ = await ask(agent, "q")
+    assert result.executed and result.execution_ok is True
+
+
+class Failing:
+    def __init__(self, *kinds: IssueKind) -> None:
+        self.kinds = list(kinds)
+
+    def run(self, sql: str) -> list[Row]:
+        if self.kinds:
+            raise ExecutionError(Issue(self.kinds.pop(0), "boom"))
+        return []
+
+
+async def test_execution_error_regenerates_sql(data_dir: Path) -> None:
+    agent, llm = make(
+        data_dir,
+        [sel("customers"), ans(GOOD), ans(GOOD)],
+        Failing("execution"),
+    )
+    result, _ = await ask(agent, "q")
+    assert result.execution_ok is True and result.attempts == 2
+    assert "boom" in system_text(llm.requests[2])
+
+
+async def test_execution_unknown_name_reselects(data_dir: Path) -> None:
+    agent, llm = make(
+        data_dir,
+        [sel("customers"), ans(GOOD), sel("customers"), ans(GOOD)],
+        Failing("unknown_name"),
+    )
+    result, _ = await ask(agent, "q")
+    assert result.attempts == 2 and len(llm.requests) == 4
+
+
+async def test_static_failure_skips_execution(data_dir: Path) -> None:
+    agent, _ = make(
+        data_dir,
+        [sel("customers"), ans(BAD)],
+        Failing("execution"),
+        max_retries=0,
+    )
+    result, _ = await ask(agent, "q")
+    assert result.executed is False and result.execution_ok is None
 
 
 async def test_table_names_are_normalized(data_dir: Path) -> None:

@@ -1,5 +1,6 @@
 """테이블 선택, SQL 작성, 검증, 재시도를 잇는 에이전트."""
 
+import asyncio
 import re
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
@@ -17,7 +18,7 @@ from google.genai import types
 from pydantic import BaseModel, SkipValidation
 
 from t2s_agent.catalog import Catalog, load_table_docs
-from t2s_agent.execute import Executor
+from t2s_agent.execute import ExecutionError, Executor
 from t2s_agent.prompts import selector_instruction, writer_instruction
 from t2s_agent.validate import Issue, check_sql
 
@@ -50,13 +51,23 @@ class Result(BaseModel):
     attempts: int
 
 
+@dataclass(frozen=True)
+class _Check:
+    """한 번의 시도에서 SQL 을 검사하고 실행한 결과."""
+
+    issues: list[Issue]
+    static_ok: bool = False
+    executed: bool = False
+    execution_ok: bool | None = None
+
+
 @dataclass
 class _Run:
     """한 질문을 처리하는 동안 바뀌는 값."""
 
     tables: list[str] = field(default_factory=list)
     sql: str | None = None
-    issues: list[Issue] = field(default_factory=list)
+    check: _Check = field(default_factory=lambda: _Check([]))
     attempts: int = 1
 
 
@@ -85,12 +96,12 @@ class T2SAgent(BaseAgent):
             if run.tables:
                 async for event in self._write(ctx, run):
                     yield event
-                run.issues = self._check(run)
+                run.check = await self._verify(run)
             else:
-                run.issues = [_NO_TABLES]
-            if not run.issues:
+                run.check = _Check([_NO_TABLES])
+            if not run.check.issues:
                 break
-            reselect = any(i.kind == "unknown_name" for i in run.issues)
+            reselect = any(i.kind == "unknown_name" for i in run.check.issues)
             yield self._state(ctx, feedback=_feedback(run))
         yield self._result(ctx, run)
 
@@ -119,9 +130,17 @@ class T2SAgent(BaseAgent):
             _FENCE.sub("", answer.sql.strip()).strip().rstrip(";").rstrip()
         )
 
-    def _check(self, run: _Run) -> list[Issue]:
+    async def _verify(self, run: _Run) -> _Check:
+        """정적 검증을 하고, 통과했고 실행기가 있으면 실행한다."""
         assert run.sql is not None
-        return check_sql(run.sql, self.catalog.schema(), run.tables)
+        issues = check_sql(run.sql, self.catalog.schema(), run.tables)
+        if issues or self.executor is None:
+            return _Check(issues, static_ok=not issues)
+        try:
+            await asyncio.to_thread(self.executor.run, run.sql)
+        except ExecutionError as e:
+            return _Check([e.issue], True, True, False)
+        return _Check([], True, True, True)
 
     def _state(self, ctx: InvocationContext, **delta: Any) -> Event:
         return Event(
@@ -134,11 +153,12 @@ class T2SAgent(BaseAgent):
         result = Result(
             sql=run.sql,
             tables=run.tables,
-            static_ok=run.sql is not None and not run.issues,
-            executed=False,
-            execution_ok=None,
+            static_ok=run.check.static_ok,
+            executed=run.check.executed,
+            execution_ok=run.check.execution_ok,
             issues=[
-                IssueOut(kind=i.kind, message=i.message) for i in run.issues
+                IssueOut(kind=i.kind, message=i.message)
+                for i in run.check.issues
             ],
             attempts=run.attempts,
         )
@@ -160,7 +180,7 @@ def _question(ctx: InvocationContext) -> str:
 
 
 def _feedback(run: _Run) -> str:
-    lines = [f"- {i.message}" for i in run.issues]
+    lines = [f"- {i.message}" for i in run.check.issues]
     if run.sql is not None:
         lines.insert(0, f"직전 SQL: {run.sql}")
     return "\n".join(lines)
