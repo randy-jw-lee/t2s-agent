@@ -2,6 +2,7 @@ from collections.abc import Collection
 
 import pytest
 
+from t2s_agent.prompts import writer_instruction
 from t2s_agent.validate import check_sql
 
 SCHEMA = {
@@ -237,3 +238,36 @@ def test_not_portable_message_names_the_unit() -> None:
         ALL,
     )
     assert "HOUR" in issues[0].message.upper()
+
+
+@pytest.mark.parametrize(
+    ("order", "ok"),
+    [
+        ("order_date NULLS FIRST", True),
+        ("order_date DESC NULLS LAST", True),
+        ("order_date DESC NULLS FIRST", False),
+        ("order_date", False),
+    ],
+)
+def test_aggregate_window_nulls_order(order: str, ok: bool) -> None:
+    sql = f"SELECT SUM(order_id) OVER (ORDER BY {order}) FROM orders"
+    assert kinds(sql) == ([] if ok else ["not_portable"])
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [
+        "EXTRACT(YEAR FROM d)",
+        "DATE_TRUNC('month', d)",
+        "DATE_DIFF('day', a, b)",
+        "d + INTERVAL '7' DAY",
+        "DATE '2025-03-01'",
+        "SUM(x) OVER (ORDER BY d NULLS FIRST)",
+        "SUM(x) OVER (ORDER BY d DESC NULLS LAST)",
+    ],
+)
+def test_prompt_examples_pass_validation(shape: str) -> None:
+    """프롬프트가 보여 주는 모양이 검증을 통과해야 한다."""
+    assert shape in writer_instruction("질문", "문서", None)
+    sql = f"SELECT {shape} FROM t"
+    assert check_sql(sql, {"t": ["d", "a", "b", "x"]}, {"t"}) == []

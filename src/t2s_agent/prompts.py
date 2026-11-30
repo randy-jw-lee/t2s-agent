@@ -17,8 +17,10 @@ _WRITER_RULES = """\
 - SELECT 문 하나만 쓴다. 끝에 세미콜론을 붙이지 않는다.
 - 질문이 요구한 컬럼만, 질문이 요구한 순서와 개수로 낸다.
 - 아래 허용 목록에 있는 문법과 함수만 쓴다.
-- 집계 윈도우 함수(SUM, AVG 등 OVER)의 ORDER BY 에는 NULLS FIRST 를
-  명시한다.
+- 집계 윈도우 함수(SUM, AVG, COUNT, MIN, MAX 에 OVER)의 ORDER BY 는
+  오름차순이면 NULLS FIRST, 내림차순(DESC)이면 NULLS LAST 를 적는다.
+  - 오름차순: SUM(x) OVER (ORDER BY d NULLS FIRST)
+  - 내림차순: SUM(x) OVER (ORDER BY d DESC NULLS LAST)
 - {"sql": "SELECT ..."} 형식의 JSON 으로만 답한다.
 
 허용 목록

@@ -217,8 +217,9 @@ DuckDB 파일은 `/Users/randy/claude_code/t2s_agent/tests/conftest.py` 의 `MIN
   평가에서는 이 예외 때문에 모든 질문이 오류로 기록된다.
 - 오늘 날짜가 필요한 질문은 지원하지 않는다.
   `CURRENT_DATE` 는 허용 목록에 없어서 정적 검증이 거부한다.
-- `SUM(x) OVER (ORDER BY d)` 처럼 집계 윈도우에 `ORDER BY` 를 쓰면 `NULLS FIRST` 를 적어야 정적 검증을 통과한다.
-  BigQuery가 집계 윈도우에서 `NULLS LAST` 를 받지 않기 때문이다.
+- `SUM(x) OVER (ORDER BY d)` 처럼 집계 윈도우에 `ORDER BY` 를 쓰면 오름차순은 `NULLS FIRST`, 내림차순은 `NULLS LAST` 여야 정적 검증을 통과한다.
+  sqlglot이 집계 윈도우의 오름차순 `NULLS LAST` 와 내림차순 `NULLS FIRST` 를 BigQuery로 바꾸지 못하기 때문이다.
+  내림차순은 `NULLS` 를 적지 않아도 통과하지만 프롬프트는 `NULLS LAST` 를 적게 한다.
 - `DATE_TRUNC` 는 BigQuery로 바꾸면 `TIMESTAMP_TRUNC` 가 된다.
   `DATE` 컬럼에 쓰면 결과 타입이 달라질 수 있으므로 BigQuery 실행기를 붙일 때 확인해야 한다.
 - 정적 검증의 오류 메시지는 sqlglot이 다시 쓴 함수 이름을 보여 준다.
