@@ -1,15 +1,18 @@
 import io
+import json
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from fakes import BAD, ans, make, sel
+from fakes import BAD, FakeLlm, ans, make, sel
 
 from t2s_agent import eval as eval_module
+from t2s_agent.catalog import Catalog
 from t2s_agent.config import Settings
 from t2s_agent.eval import evaluate, main, normalize_rows, summarize
-from t2s_agent.execute import DuckDBExecutor, ExecutionError, Row
+from t2s_agent.execute import DuckDBExecutor, ExecutionError, Executor, Row
+from t2s_agent.flow import T2SAgent, build_agent
 from t2s_agent.validate import Issue
 
 ITEMS = [
@@ -197,6 +200,51 @@ def test_main_bad_out_path_fails_before_agent(
     with pytest.raises(FileNotFoundError):
         main(argv)
     assert built == []
+
+
+def test_main_writes_rows_and_summary(
+    tmp_path: Path,
+    db_path: Path,
+    data_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bench = tmp_path / "bench.jsonl"
+    bench.write_text(
+        "".join(json.dumps(i, ensure_ascii=False) + "\n" for i in ITEMS),
+        encoding="utf-8",
+    )
+    executors: list[Executor | None] = []
+
+    def fake_build(
+        model: str,
+        catalog: Catalog,
+        data_dir: Path,
+        executor: Executor | None,
+        max_retries: int,
+        temperature: float | None,
+    ) -> T2SAgent:
+        executors.append(executor)
+        llm = FakeLlm(
+            responses=[sel("customers"), ans("SELECT name FROM customers")]
+        )
+        return build_agent(llm, catalog, data_dir, executor, max_retries)
+
+    monkeypatch.setattr(
+        eval_module,
+        "load_settings",
+        lambda: Settings("fake", data_dir, None, 2, None),
+    )
+    monkeypatch.setattr(eval_module, "build_agent", fake_build)
+    out = tmp_path / "out.jsonl"
+    argv = [str(bench), "--db", str(db_path), "--out", str(out)]
+    assert main([*argv, "--no-exec", "--limit", "1"]) == 0
+    assert executors == [None]
+    lines = out.read_text(encoding="utf-8").splitlines()
+    rows = [json.loads(line) for line in lines]
+    assert [r["id"] for r in rows] == ["q1"]
+    assert rows[0]["correct"] is True
+    assert json.loads(capsys.readouterr().out)["n"] == 1
 
 
 def test_summarize_empty() -> None:
