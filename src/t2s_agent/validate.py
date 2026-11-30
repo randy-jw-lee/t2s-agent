@@ -123,9 +123,14 @@ def _column_issues(
 
 # 설계 문서 "표준 SQL" 절의 허용 목록. 클래스는 read="duckdb" 로
 # 파싱해 확인했다. DATE_TRUNC 는 TimestampTrunc, DATE '...' 는 Cast
-# 가 되고, || 와 d + INTERVAL 은 함수 노드가 아니다.
+# 가 되고, || 와 d + INTERVAL 은 함수 노드가 아니다. AND 와 OR 은
+# 함수가 아니지만 sqlglot 에서 Func 를 상속해서 목록에 넣는다.
+# Binary 전체를 빼면 Pow, RegexpLike 같은 함수도 함께 빠져서
+# 클래스를 하나씩 적는다.
 _PORTABLE_FUNCS: frozenset[type[exp.Func]] = frozenset(
     {
+        exp.And,
+        exp.Or,
         exp.Count,
         exp.Sum,
         exp.Avg,

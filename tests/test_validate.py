@@ -59,6 +59,28 @@ def kinds(sql: str, selected: Collection[str] = ALL) -> list[str]:
             "ROUND(AVG(price), 2), UPPER(TRIM(name)) || '!' "
             "FROM products GROUP BY name, price"
         ),
+        "SELECT order_id FROM orders WHERE order_id > 1 AND order_id < 5",
+        "SELECT order_id FROM orders WHERE order_id < 1 OR order_id > 5",
+        (
+            "SELECT name FROM customers WHERE name IS NOT NULL "
+            "AND NOT region_name = 'x' OR name = 'y'"
+        ),
+        (
+            "SELECT c.name, p.name, COUNT(*) AS n FROM orders o "
+            "JOIN customers c ON o.customer_id = c.customer_id "
+            "JOIN products p ON p.product_id = o.order_id "
+            "WHERE (c.region_name = 'a' OR c.region_name = 'b') "
+            "AND p.price >= 10 AND o.order_date < DATE '2025-01-01' "
+            "GROUP BY c.name, p.name"
+        ),
+        (
+            "SELECT customer_id, COUNT(*) FROM orders GROUP BY customer_id "
+            "HAVING COUNT(*) > 3 AND MAX(order_date) >= DATE '2025-01-01'"
+        ),
+        (
+            "SELECT (price + 1) * 2 - price / 3 FROM products "
+            "WHERE price <> 0 AND price != 1 AND price <= 5"
+        ),
     ],
 )
 def test_valid_sql_has_no_issues(sql: str) -> None:
