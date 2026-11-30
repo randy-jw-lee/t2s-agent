@@ -31,6 +31,9 @@ class Issue:
     message: str
 
 
+_TERMINAL_CODE = re.compile(r"\x1b\[\d+m")
+
+
 def check_sql(
     sql: str,
     schema: Mapping[str, Sequence[str]],
@@ -40,7 +43,9 @@ def check_sql(
     try:
         statements = [s for s in sqlglot.parse(sql, read="duckdb") if s]
     except (ParseError, TokenError) as e:
-        return [Issue("syntax", f"SQL 을 파싱할 수 없다: {e}")]
+        # sqlglot 이 오류 위치에 넣는 밑줄 색 코드를 걷어낸다
+        message = _TERMINAL_CODE.sub("", str(e))
+        return [Issue("syntax", f"SQL 을 파싱할 수 없다: {message}")]
     if not statements:
         return [Issue("syntax", "SQL 문장이 없다")]
     if len(statements) > 1:

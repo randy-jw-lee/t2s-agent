@@ -304,3 +304,10 @@ def test_extract_and_trunc_units_are_limited(expr: str, unit: str) -> None:
 )
 def test_extract_and_trunc_allowed_units(expr: str) -> None:
     assert kinds(f"SELECT {expr} FROM orders") == []
+
+
+def test_syntax_message_has_no_terminal_codes() -> None:
+    issues = check_sql("SELECT name FROM customers WHERE", SCHEMA, ALL)
+    assert issues[0].kind == "syntax"
+    assert "\x1b" not in issues[0].message
+    assert "WHERE" in issues[0].message
