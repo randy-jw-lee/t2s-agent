@@ -228,6 +228,6 @@ DuckDB 파일은 `/Users/randy/claude_code/t2s_agent/tests/conftest.py` 의 `MIN
 - DBML에서 `<` 방향 참조는 지원하지 않는다.
   `Ref: orders.customer_id > customers.customer_id` 처럼 `>` 방향만 쓴다.
 - `adk run` 과 `adk web` 은 세션을 `/Users/randy/claude_code/t2s_agent/src/t2s_agent/.adk/session.db` 에 저장한다.
-  이 폴더는 git이 무시하지 않으므로 커밋하지 않게 조심한다.
+  이 폴더는 git이 무시한다.
 - 기준 성능은 아직 재지 못했다.
   벤치마크(`/Users/randy/claude_code/t2s`)가 DuckDB로 바뀌고 `schema.dbml`, DuckDB 파일, `benchmark.jsonl` 이 나와야 잴 수 있다.
