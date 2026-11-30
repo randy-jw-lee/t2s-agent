@@ -86,16 +86,11 @@ async def _score(
     try:
         result, events = await ask(agent, item["question"])
     except Exception as e:  # noqa: BLE001
-        return _row(
-            item, [], [], None, False, 0, [], correct=False, error=str(e)
-        )
+        return _row(item, None, [], [], correct=False, error=str(e))
     return _row(
         item,
+        result,
         _first_tables(agent, events),
-        result.tables,
-        result.sql,
-        result.static_ok,
-        result.attempts,
         events,
         correct=_correct(item, result, executor),
         error=None,
@@ -104,17 +99,15 @@ async def _score(
 
 def _row(
     item: Mapping[str, Any],
+    result: Result | None,
     first_tables: list[str],
-    tables: list[str],
-    sql: str | None,
-    static_ok: bool,
-    attempts: int,
     events: list[Event],
     *,
     correct: bool,
     error: str | None,
 ) -> dict[str, Any]:
     gold = set(item["tables"])
+    tables = result.tables if result else []
     used = [e.usage_metadata for e in events if e.usage_metadata]
     return {
         "id": item["id"],
@@ -124,13 +117,14 @@ def _row(
         "gold_tables": item["tables"],
         "first_recall": gold <= set(first_tables),
         "final_recall": gold <= set(tables),
-        "sql": sql,
-        "static_ok": static_ok,
-        "attempts": attempts,
+        "sql": result.sql if result else None,
+        "static_ok": result.static_ok if result else False,
+        "attempts": result.attempts if result else 0,
         "llm_calls": len(used),
         "tokens": sum(u.total_token_count or 0 for u in used),
         "correct": correct,
         "error": error,
+        "result": result.model_dump() if result else None,
     }
 
 

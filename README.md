@@ -162,6 +162,9 @@ T2S_DATA_DIR=build/mini uv run python -m t2s_agent.eval build/bench.jsonl --db b
 
 에이전트의 실행기는 `T2S_DUCKDB_PATH` 가 아니라 `--db` 파일을 쓴다.
 질문마다 정답 여부를 표준 오류로 출력하고, 다 끝나면 요약 JSON 한 줄을 표준 출력으로 낸다.
+`--out` 의 한 줄은 질문 하나의 채점 행이다.
+행의 `result` 필드에는 에이전트가 낸 결과 JSON 전체가 들어가서 `issues` 로 실패 원인을 볼 수 있다.
+에이전트가 예외를 낸 질문은 `result` 가 `null` 이고 `error` 에 메시지가 들어간다.
 
 | 요약 필드 | 뜻 |
 |---|---|

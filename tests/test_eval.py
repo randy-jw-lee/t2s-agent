@@ -99,6 +99,7 @@ async def test_agent_error_is_recorded(data_dir: Path, db_path: Path) -> None:
     rows = await evaluate(agent, ITEMS[:1], DuckDBExecutor(db_path))
     assert rows[0]["error"] and rows[0]["correct"] is False
     assert rows[0]["first_tables"] == []
+    assert rows[0]["result"] is None
     assert summarize(rows)["errors"] == 1
 
 
@@ -108,6 +109,8 @@ async def test_failed_sql_is_incorrect(
     agent, _ = make(data_dir, [sel("customers"), ans(BAD)], max_retries=0)
     rows = await evaluate(agent, ITEMS[:1], DuckDBExecutor(db_path))
     assert rows[0]["correct"] is False and rows[0]["error"] is None
+    assert rows[0]["result"]["issues"][0]["kind"] == "syntax"
+    assert rows[0]["result"]["executed"] is False
     assert capsys.readouterr().err == "q1: 오답\n"
 
 
