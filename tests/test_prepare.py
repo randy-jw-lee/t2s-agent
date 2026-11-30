@@ -33,3 +33,12 @@ def test_catalog_round_trips() -> None:
 def test_missing_note_is_error() -> None:
     with pytest.raises(ValueError, match="t.a"):
         dbml_to_docs("Table t {\n  a int\n}\n")
+
+
+def test_table_doc_has_columns_types_and_keys() -> None:
+    _, docs = dbml_to_docs(MINI.read_text(encoding="utf-8"))
+    doc = docs["orders"]
+    assert doc.startswith("# orders\n")
+    assert "| order_date | date |" in doc
+    assert "PK" in doc
+    assert "customers.customer_id" in doc

@@ -24,8 +24,35 @@ def _catalog_line(table: Any) -> str:
     return f"- {table.name} | {description} | {columns}"
 
 
-def _table_doc(table: Any) -> str:
-    return f"# {table.name}\n\n{table.note.text.strip()}\n"
+def _keys(table: Any, refs: list[Any]) -> dict[str, list[str]]:
+    """컬럼명마다 PK 와 `FK → 테이블.컬럼` 표시를 모은다.
+
+    복합 PK 는 컬럼 속성이 아니라 indexes 의 pk 로 적혀 둘 다 본다.
+    """
+    keys: dict[str, list[str]] = {c.name: [] for c in table.columns}
+    pk = {c.name for c in table.columns if c.pk} | {
+        c.name for i in table.indexes if i.pk for c in i.subjects
+    }
+    for name in pk:
+        keys[name].append("PK")
+    for ref in refs:
+        if ref.table1 is table:
+            for child, parent in zip(ref.col1, ref.col2, strict=True):
+                target = f"{ref.table2.name}.{parent.name}"
+                keys[child.name].append(f"FK → {target}")
+    return keys
+
+
+def _table_doc(table: Any, refs: list[Any]) -> str:
+    keys = _keys(table, refs)
+    rows = [
+        f"| {c.name} | {c.type} | {' '.join(c.note.text.split())} "
+        f"| {', '.join(keys[c.name])} |"
+        for c in table.columns
+    ]
+    header = "| 컬럼 | 타입 | 설명 | 키 |\n|---|---|---|---|"
+    note = table.note.text.strip()
+    return f"# {table.name}\n\n{note}\n\n{header}\n" + "\n".join(rows) + "\n"
 
 
 def dbml_to_docs(dbml_text: str) -> tuple[str, dict[str, str]]:
@@ -34,10 +61,11 @@ def dbml_to_docs(dbml_text: str) -> tuple[str, dict[str, str]]:
     Raises:
         ValueError: note 가 없는 테이블이나 컬럼이 있을 때.
     """
-    tables = PyDBML(dbml_text).tables
+    parsed = PyDBML(dbml_text)
+    tables = parsed.tables
     missing = _missing_notes(tables)
     if missing:
         raise ValueError(f"note 가 없다: {', '.join(missing)}")
     lines = [_catalog_line(t) for t in tables]
     catalog = "# 카탈로그\n\n" + "\n".join(lines) + "\n"
-    return catalog, {t.name: _table_doc(t) for t in tables}
+    return catalog, {t.name: _table_doc(t, parsed.refs) for t in tables}
