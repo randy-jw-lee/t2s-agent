@@ -61,3 +61,9 @@ def test_cli_reports_missing_note(
 
 def test_data_dir_fixture_has_all_tables(data_dir: Path) -> None:
     assert len(load_catalog(data_dir).tables) == 4
+
+
+def test_pipe_in_column_note_is_escaped() -> None:
+    dbml = "Table t [note: \"표\"] {\n  st varchar [note: 'A|B 중 하나']\n}\n"
+    _, docs = dbml_to_docs(dbml)
+    assert "| st | varchar | A\\|B 중 하나 |  |" in docs["t"]

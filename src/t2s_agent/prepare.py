@@ -47,10 +47,15 @@ def _keys(table: Any, refs: list[Any]) -> dict[str, list[str]]:
     return keys
 
 
+def _cell(text: str) -> str:
+    """note 를 md 표의 한 칸에 들어가게 한 줄로 펴고 | 를 이스케이프한다."""
+    return " ".join(text.split()).replace("|", r"\|")
+
+
 def _table_doc(table: Any, refs: list[Any]) -> str:
     keys = _keys(table, refs)
     rows = [
-        f"| {c.name} | {c.type} | {' '.join(c.note.text.split())} "
+        f"| {c.name} | {c.type} | {_cell(c.note.text)} "
         f"| {', '.join(keys[c.name])} |"
         for c in table.columns
     ]
