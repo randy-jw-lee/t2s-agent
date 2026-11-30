@@ -1,32 +1,18 @@
 from pathlib import Path
 
 import pytest
-from fakes import FakeLlm, ans, sel, system_text
+from fakes import BAD, FakeLlm, ans, make, sel, system_text
 
 from t2s_agent.catalog import load_catalog
-from t2s_agent.execute import DuckDBExecutor, ExecutionError, Executor, Row
-from t2s_agent.flow import Result, T2SAgent, ask, build_agent
+from t2s_agent.execute import DuckDBExecutor, ExecutionError, Row
+from t2s_agent.flow import Result, ask, build_agent
 from t2s_agent.validate import Issue, IssueKind
 
 GOOD = "SELECT name FROM customers"
-BAD = "SELECT name FROM customers WHERE"
 JOIN = (
     "SELECT c.name FROM orders o JOIN customers c "
     "ON o.customer_id = c.customer_id"
 )
-
-
-def make(
-    data_dir: Path,
-    responses: list[str],
-    executor: Executor | None = None,
-    max_retries: int = 2,
-) -> tuple[T2SAgent, FakeLlm]:
-    llm = FakeLlm(responses=responses)
-    agent = build_agent(
-        llm, load_catalog(data_dir), data_dir, executor, max_retries
-    )
-    return agent, llm
 
 
 async def test_passes_first_try(data_dir: Path) -> None:
