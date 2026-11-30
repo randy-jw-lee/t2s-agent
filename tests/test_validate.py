@@ -1,0 +1,61 @@
+from collections.abc import Collection
+
+import pytest
+
+from t2s_agent.validate import check_sql
+
+SCHEMA = {
+    "customers": ["customer_id", "name", "region_name", "joined_at"],
+    "orders": ["order_id", "customer_id", "order_date", "created_at"],
+    "products": ["product_id", "name", "price"],
+}
+ALL = set(SCHEMA)
+
+
+def kinds(sql: str, selected: Collection[str] = ALL) -> list[str]:
+    return [i.kind for i in check_sql(sql, SCHEMA, selected)]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT name FROM customers WHERE region_name = '서울특별시'",
+        "SELECT C.NAME FROM CUSTOMERS AS C",
+        (
+            "SELECT c.name, COUNT(*) AS n FROM orders o JOIN customers c "
+            "ON o.customer_id = c.customer_id GROUP BY c.name "
+            "ORDER BY n DESC LIMIT 5"
+        ),
+        (
+            "WITH t AS (SELECT customer_id, COUNT(*) AS n FROM orders "
+            "GROUP BY customer_id) SELECT c.name, t.n FROM t "
+            "JOIN customers c ON c.customer_id = t.customer_id"
+        ),
+        (
+            "SELECT EXTRACT(YEAR FROM order_date) AS y, COUNT(*) FROM orders "
+            "GROUP BY 1"
+        ),
+        "SELECT order_id FROM orders WHERE order_date >= DATE '2025-03-01'",
+        (
+            "SELECT order_id, ROW_NUMBER() OVER (PARTITION BY customer_id "
+            "ORDER BY order_date DESC) AS rn FROM orders"
+        ),
+        "SELECT name FROM customers UNION SELECT name FROM products",
+    ],
+)
+def test_valid_sql_has_no_issues(sql: str) -> None:
+    assert check_sql(sql, SCHEMA, ALL) == []
+
+
+@pytest.mark.parametrize(
+    ("sql", "kind"),
+    [
+        ("SELECT name FROM customers WHERE", "syntax"),
+        ("", "syntax"),
+        ("SELECT 'abc", "syntax"),
+        ("DELETE FROM orders", "not_select"),
+        ("SELECT 1; SELECT 2", "not_select"),
+    ],
+)
+def test_issue_kinds(sql: str, kind: str) -> None:
+    assert kinds(sql) == [kind]
