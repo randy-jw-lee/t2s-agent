@@ -50,3 +50,11 @@ def test_errors_are_classified(db_path: Path, sql: str, kind: str) -> None:
     with pytest.raises(ExecutionError) as e:
         DuckDBExecutor(db_path).run(sql)
     assert e.value.issue.kind == kind
+
+
+def test_timeout(db_path: Path) -> None:
+    ex = DuckDBExecutor(db_path, timeout_s=0.2)
+    with pytest.raises(ExecutionError) as e:
+        ex.run("SELECT COUNT(*) FROM range(100000000000) a, range(1000) b")
+    assert e.value.issue.kind == "execution"
+    assert "0.2초" in e.value.issue.message

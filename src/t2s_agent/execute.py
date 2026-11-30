@@ -1,6 +1,7 @@
 """검증을 통과한 SQL 을 실제 DB 에서 실행한다."""
 
 import re
+import threading
 from pathlib import Path
 from typing import Protocol
 
@@ -49,8 +50,17 @@ class DuckDBExecutor:
             ExecutionError: DuckDB 가 SQL 을 실행하지 못했을 때.
         """
         with duckdb.connect(str(self._db_path), read_only=True) as conn:
+            timer = threading.Timer(self._timeout_s, conn.interrupt)
+            timer.start()
             try:
                 return conn.execute(sql).fetchall()
+            except duckdb.InterruptException as e:
+                raise ExecutionError(
+                    Issue(
+                        "execution",
+                        f"실행 시간 {self._timeout_s}초를 넘어 중단했습니다",
+                    )
+                ) from e
             except duckdb.Error as e:
                 message = str(e)
                 kind: IssueKind = (
@@ -59,3 +69,5 @@ class DuckDBExecutor:
                     else "execution"
                 )
                 raise ExecutionError(Issue(kind, message)) from e
+            finally:
+                timer.cancel()
