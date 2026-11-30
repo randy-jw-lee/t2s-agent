@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fakes import BAD, ans, make, sel
 
-from t2s_agent.eval import evaluate, normalize_rows, summarize
+from t2s_agent.eval import evaluate, main, normalize_rows, summarize
 from t2s_agent.execute import DuckDBExecutor, ExecutionError, Row
 from t2s_agent.validate import Issue
 
@@ -102,10 +102,13 @@ async def test_agent_error_is_recorded(data_dir: Path, db_path: Path) -> None:
     assert summarize(rows)["errors"] == 1
 
 
-async def test_failed_sql_is_incorrect(data_dir: Path, db_path: Path) -> None:
+async def test_failed_sql_is_incorrect(
+    data_dir: Path, db_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     agent, _ = make(data_dir, [sel("customers"), ans(BAD)], max_retries=0)
     rows = await evaluate(agent, ITEMS[:1], DuckDBExecutor(db_path))
     assert rows[0]["correct"] is False and rows[0]["error"] is None
+    assert capsys.readouterr().err == "q1: 오답\n"
 
 
 class Broken:
@@ -135,3 +138,26 @@ def test_summarize_empty() -> None:
         "avg_llm_calls": 0.0,
         "avg_tokens": 0.0,
     }
+
+
+def test_main_missing_benchmark(
+    tmp_path: Path, db_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "none.jsonl"
+    out = tmp_path / "out.jsonl"
+    argv = [str(missing), "--db", str(db_path), "--out", str(out)]
+    assert main(argv) == 1
+    assert str(missing) in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_main_missing_db(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bench = tmp_path / "bench.jsonl"
+    bench.write_text("", encoding="utf-8")
+    missing = tmp_path / "none.duckdb"
+    out = tmp_path / "out.jsonl"
+    argv = [str(bench), "--db", str(missing), "--out", str(out)]
+    assert main(argv) == 1
+    assert str(missing) in capsys.readouterr().err

@@ -1,15 +1,22 @@
 """벤치마크 질문을 에이전트에 돌려 정답 결과와 비교해 채점한다."""
 
+import argparse
+import asyncio
+import json
+import sys
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, time
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from google.adk.events import Event
-from t2sgen.qa import results_match
+from t2sgen.qa import read_jsonl, results_match
 
-from t2s_agent.execute import ExecutionError, Executor
-from t2s_agent.flow import Result, T2SAgent, ask
+from t2s_agent.catalog import load_catalog
+from t2s_agent.config import load_settings
+from t2s_agent.execute import DuckDBExecutor, ExecutionError, Executor
+from t2s_agent.flow import Result, T2SAgent, ask, build_agent
 
 
 def _plain(value: object) -> object:
@@ -42,7 +49,13 @@ async def evaluate(
 
     executor 는 에이전트의 실행기와 별개로 채점에만 쓴다.
     """
-    return [await _score(agent, item, executor) for item in items]
+    rows: list[dict[str, Any]] = []
+    for item in items:
+        row = await _score(agent, item, executor)
+        mark = "정답" if row["correct"] else "오답"
+        print(f"{row['id']}: {mark}", file=sys.stderr)
+        rows.append(row)
+    return rows
 
 
 def summarize(rows: Sequence[Mapping[str, Any]]) -> dict[str, float | int]:
@@ -144,3 +157,40 @@ def _correct(
         item["gold_result"], normalize_rows(rows), item["order_matters"]
     )
     return same
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """벤치마크를 채점해 행은 --out 에 쓰고 요약을 출력한다."""
+    parser = argparse.ArgumentParser(prog="python -m t2s_agent.eval")
+    parser.add_argument("benchmark", type=Path)
+    parser.add_argument("--db", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--no-exec", action="store_true")
+    parser.add_argument("--limit", type=int)
+    args = parser.parse_args(argv)
+    for path in (args.benchmark, args.db):
+        if not path.is_file():
+            print(f"파일이 없습니다: {path}", file=sys.stderr)
+            return 1
+    settings = load_settings()
+    items: list[dict[str, Any]] = read_jsonl(args.benchmark)
+    grader = DuckDBExecutor(args.db)
+    agent = build_agent(
+        settings.model,
+        load_catalog(settings.data_dir),
+        settings.data_dir,
+        None if args.no_exec else grader,
+        settings.max_retries,
+        settings.temperature,
+    )
+    rows = asyncio.run(evaluate(agent, items[: args.limit], grader))
+    args.out.write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+        encoding="utf-8",
+    )
+    print(json.dumps(summarize(rows), ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
