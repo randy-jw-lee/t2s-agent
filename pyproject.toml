@@ -2,6 +2,7 @@
 name = "t2s-agent"
 version = "0.1.0"
 description = "Korean text-to-SQL agent on Google ADK"
+readme = "README.md"
 authors = [
     { name = "이상욱", email = "randy@ahha.ai" }
 ]
