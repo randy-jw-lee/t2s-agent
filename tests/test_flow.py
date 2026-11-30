@@ -8,6 +8,11 @@ from t2s_agent.execute import Executor
 from t2s_agent.flow import Result, T2SAgent, ask, build_agent
 
 GOOD = "SELECT name FROM customers"
+BAD = "SELECT name FROM customers WHERE"
+JOIN = (
+    "SELECT c.name FROM orders o JOIN customers c "
+    "ON o.customer_id = c.customer_id"
+)
 
 
 def make(
@@ -42,10 +47,55 @@ async def test_passes_first_try(data_dir: Path) -> None:
     assert "# orders" not in system_text(llm.requests[1])
 
 
+async def test_syntax_error_regenerates_sql_only(data_dir: Path) -> None:
+    agent, llm = make(
+        data_dir,
+        [sel("customers"), ans("SELECT name FROM customers WHERE"), ans(GOOD)],
+    )
+    result, _ = await ask(agent, "q")
+    assert result.static_ok and result.attempts == 2
+    assert len(llm.requests) == 3
+    assert "SELECT name FROM customers WHERE" in system_text(llm.requests[2])
+
+
+async def test_unknown_name_goes_back_to_selection(data_dir: Path) -> None:
+    agent, llm = make(
+        data_dir,
+        [sel("customers"), ans(JOIN), sel("customers", "orders"), ans(JOIN)],
+    )
+    result, _ = await ask(agent, "q")
+    assert result.static_ok and result.attempts == 2
+    assert result.tables == ["customers", "orders"]
+    assert "orders" in system_text(llm.requests[2])
+
+
+async def test_retries_exhausted(data_dir: Path) -> None:
+    bad = ans("SELECT name FROM customers WHERE")
+    agent, _ = make(data_dir, [sel("customers"), bad, bad, bad])
+    result, _ = await ask(agent, "q")
+    assert result.attempts == 3 and not result.static_ok
+    assert result.sql == "SELECT name FROM customers WHERE"
+    assert [i.kind for i in result.issues] == ["syntax"]
+
+
+async def test_max_retries_zero(data_dir: Path) -> None:
+    agent, llm = make(data_dir, [sel("customers"), ans(BAD)], max_retries=0)
+    result, _ = await ask(agent, "q")
+    assert result.attempts == 1 and len(llm.requests) == 2
+
+
 async def test_table_names_are_normalized(data_dir: Path) -> None:
     agent, _ = make(data_dir, [sel("Customers", "no_such_table"), ans(GOOD)])
     result, _ = await ask(agent, "q")
     assert result.tables == ["customers"] and result.static_ok
+
+
+async def test_empty_selection_to_the_end(data_dir: Path) -> None:
+    agent, llm = make(data_dir, [sel(), sel("zzz"), sel()])
+    result, _ = await ask(agent, "q")
+    assert result.sql is None and not result.static_ok
+    assert result.attempts == 3 and len(llm.requests) == 3
+    assert result.issues[0].kind == "unknown_name"
 
 
 @pytest.mark.parametrize(

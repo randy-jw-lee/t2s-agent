@@ -22,6 +22,9 @@ from t2s_agent.prompts import selector_instruction, writer_instruction
 from t2s_agent.validate import Issue, check_sql
 
 _FENCE = re.compile(r"^```\w*\s*|\s*```$")
+_NO_TABLES = Issue(
+    "unknown_name", "카탈로그에 있는 테이블을 고르지 못했습니다"
+)
 
 
 class Selection(BaseModel):
@@ -73,12 +76,22 @@ class T2SAgent(BaseAgent):
     ) -> AsyncGenerator[Event, None]:
         yield self._state(ctx, question=_question(ctx), feedback=None)
         run = _Run()
-        async for event in self._select(ctx, run):
-            yield event
-        async for event in self._write(ctx, run):
-            yield event
-        assert run.sql is not None
-        run.issues = check_sql(run.sql, self.catalog.schema(), run.tables)
+        reselect = True
+        for attempt in range(1, self.max_retries + 2):
+            run.attempts = attempt
+            if reselect:
+                async for event in self._select(ctx, run):
+                    yield event
+            if run.tables:
+                async for event in self._write(ctx, run):
+                    yield event
+                run.issues = self._check(run)
+            else:
+                run.issues = [_NO_TABLES]
+            if not run.issues:
+                break
+            reselect = any(i.kind == "unknown_name" for i in run.issues)
+            yield self._state(ctx, feedback=_feedback(run))
         yield self._result(ctx, run)
 
     async def _select(
@@ -105,6 +118,10 @@ class T2SAgent(BaseAgent):
         run.sql = (
             _FENCE.sub("", answer.sql.strip()).strip().rstrip(";").rstrip()
         )
+
+    def _check(self, run: _Run) -> list[Issue]:
+        assert run.sql is not None
+        return check_sql(run.sql, self.catalog.schema(), run.tables)
 
     def _state(self, ctx: InvocationContext, **delta: Any) -> Event:
         return Event(
@@ -140,6 +157,13 @@ def _question(ctx: InvocationContext) -> str:
     if not question:
         raise ValueError("질문이 비어 있습니다")
     return question
+
+
+def _feedback(run: _Run) -> str:
+    lines = [f"- {i.message}" for i in run.issues]
+    if run.sql is not None:
+        lines.insert(0, f"직전 SQL: {run.sql}")
+    return "\n".join(lines)
 
 
 def _required(output: Any, agent: str) -> Any:
