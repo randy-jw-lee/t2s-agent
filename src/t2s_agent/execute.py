@@ -49,7 +49,13 @@ class DuckDBExecutor:
         Raises:
             ExecutionError: DuckDB 가 SQL 을 실행하지 못했을 때.
         """
-        with duckdb.connect(str(self._db_path), read_only=True) as conn:
+        # 정적 검증이 파일 접근 구문을 막지만, 벤치마크의 실행기와
+        # 같게 DB 밖 파일은 실행기에서도 막는다
+        with duckdb.connect(
+            str(self._db_path),
+            read_only=True,
+            config={"enable_external_access": False},
+        ) as conn:
             timer = threading.Timer(self._timeout_s, conn.interrupt)
             timer.start()
             try:

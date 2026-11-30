@@ -58,3 +58,10 @@ def test_timeout(db_path: Path) -> None:
         ex.run("SELECT COUNT(*) FROM range(100000000000) a, range(1000) b")
     assert e.value.issue.kind == "execution"
     assert "0.2초" in e.value.issue.message
+
+
+def test_external_files_are_blocked(db_path: Path, tmp_path: Path) -> None:
+    csv = tmp_path / "x.csv"
+    csv.write_text("a\n1\n", encoding="utf-8")
+    with pytest.raises(ExecutionError):
+        DuckDBExecutor(db_path).run(f"SELECT * FROM read_csv('{csv}')")
