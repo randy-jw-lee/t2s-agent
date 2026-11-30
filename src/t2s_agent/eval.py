@@ -1,6 +1,6 @@
 """벤치마크 질문을 에이전트에 돌려 정답 결과와 비교해 채점한다."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, time
 from decimal import Decimal
 from typing import Any
@@ -43,6 +43,27 @@ async def evaluate(
     executor 는 에이전트의 실행기와 별개로 채점에만 쓴다.
     """
     return [await _score(agent, item, executor) for item in items]
+
+
+def summarize(rows: Sequence[Mapping[str, Any]]) -> dict[str, float | int]:
+    """질문별 채점 행을 비율과 평균으로 요약한다. 분모는 질문 수다."""
+    n = len(rows)
+
+    def avg(values: Iterable[float]) -> float:
+        return sum(values) / n if n else 0.0
+
+    return {
+        "n": n,
+        "errors": sum(r["error"] is not None for r in rows),
+        "first_table_recall": avg(r["first_recall"] for r in rows),
+        "final_table_recall": avg(r["final_recall"] for r in rows),
+        "avg_selected_tables": avg(len(r["tables"]) for r in rows),
+        "execution_accuracy": avg(r["correct"] for r in rows),
+        "static_pass_rate": avg(r["static_ok"] for r in rows),
+        "avg_attempts": avg(r["attempts"] for r in rows),
+        "avg_llm_calls": avg(r["llm_calls"] for r in rows),
+        "avg_tokens": avg(r["tokens"] for r in rows),
+    }
 
 
 async def _score(

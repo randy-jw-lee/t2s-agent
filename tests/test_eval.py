@@ -2,9 +2,10 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
 from fakes import BAD, ans, make, sel
 
-from t2s_agent.eval import evaluate, normalize_rows
+from t2s_agent.eval import evaluate, normalize_rows, summarize
 from t2s_agent.execute import DuckDBExecutor, ExecutionError, Row
 from t2s_agent.validate import Issue
 
@@ -60,6 +61,17 @@ async def test_evaluate(data_dir: Path, db_path: Path) -> None:
     assert [r["final_recall"] for r in rows] == [True, True, False]
     assert rows[0]["llm_calls"] == 2 and rows[0]["tokens"] == 26
     assert rows[0]["first_tables"] == ["customers"]
+    s = summarize(rows)
+    assert s["n"] == 3
+    assert s["execution_accuracy"] == pytest.approx(2 / 3)
+    assert s["final_table_recall"] == pytest.approx(2 / 3)
+    assert s["static_pass_rate"] == 1.0
+    assert s["avg_llm_calls"] == 2.0
+    assert s["errors"] == 0
+    assert s["first_table_recall"] == pytest.approx(2 / 3)
+    assert s["avg_selected_tables"] == 1.0
+    assert s["avg_attempts"] == 1.0
+    assert s["avg_tokens"] == 26.0
 
 
 async def test_first_tables_are_from_first_selection(
@@ -87,6 +99,7 @@ async def test_agent_error_is_recorded(data_dir: Path, db_path: Path) -> None:
     rows = await evaluate(agent, ITEMS[:1], DuckDBExecutor(db_path))
     assert rows[0]["error"] and rows[0]["correct"] is False
     assert rows[0]["first_tables"] == []
+    assert summarize(rows)["errors"] == 1
 
 
 async def test_failed_sql_is_incorrect(data_dir: Path, db_path: Path) -> None:
@@ -107,3 +120,18 @@ async def test_execution_error_is_incorrect(data_dir: Path) -> None:
     rows = await evaluate(agent, ITEMS[:1], Broken())
     assert rows[0]["static_ok"] is True
     assert rows[0]["correct"] is False and rows[0]["error"] is None
+
+
+def test_summarize_empty() -> None:
+    assert summarize([]) == {
+        "n": 0,
+        "errors": 0,
+        "first_table_recall": 0.0,
+        "final_table_recall": 0.0,
+        "avg_selected_tables": 0.0,
+        "execution_accuracy": 0.0,
+        "static_pass_rate": 0.0,
+        "avg_attempts": 0.0,
+        "avg_llm_calls": 0.0,
+        "avg_tokens": 0.0,
+    }
