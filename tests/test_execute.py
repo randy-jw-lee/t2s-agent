@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from t2s_agent.execute import DuckDBExecutor
+from t2s_agent.execute import DuckDBExecutor, ExecutionError
 
 
 def test_run_returns_rows(db_path: Path) -> None:
@@ -34,3 +34,19 @@ def test_missing_db_file_fails_at_start(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="none.duckdb"):
         DuckDBExecutor(missing)
     assert not missing.exists()
+
+
+@pytest.mark.parametrize(
+    ("sql", "kind"),
+    [
+        ("SELECT name FROM customer", "unknown_name"),
+        ("SELECT nmae FROM customers", "unknown_name"),
+        ("SELECT c.nmae FROM customers c", "unknown_name"),
+        ("SELECT name, COUNT(*) FROM customers", "execution"),
+        ("DELETE FROM customers", "execution"),
+    ],
+)
+def test_errors_are_classified(db_path: Path, sql: str, kind: str) -> None:
+    with pytest.raises(ExecutionError) as e:
+        DuckDBExecutor(db_path).run(sql)
+    assert e.value.issue.kind == kind
