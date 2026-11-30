@@ -121,6 +121,33 @@ async def test_static_failure_skips_execution(data_dir: Path) -> None:
     assert result.executed is False and result.execution_ok is None
 
 
+async def test_execution_failing_to_the_end(data_dir: Path) -> None:
+    agent, _ = make(
+        data_dir,
+        [sel("customers"), ans(GOOD), ans(GOOD), ans(GOOD)],
+        Failing("execution", "execution", "execution"),
+    )
+    result, _ = await ask(agent, "q")
+    assert result.static_ok is True and result.executed is True
+    assert result.execution_ok is False and result.attempts == 3
+    assert [i.kind for i in result.issues] == ["execution"]
+
+
+async def test_static_failure_after_execution_failure(
+    data_dir: Path,
+) -> None:
+    agent, _ = make(
+        data_dir,
+        [sel("customers"), ans(GOOD), ans(BAD)],
+        Failing("execution"),
+        max_retries=1,
+    )
+    result, _ = await ask(agent, "q")
+    assert result.static_ok is False and result.executed is False
+    assert result.execution_ok is None and result.attempts == 2
+    assert result.sql == BAD
+
+
 async def test_table_names_are_normalized(data_dir: Path) -> None:
     agent, _ = make(data_dir, [sel("Customers", "no_such_table"), ans(GOOD)])
     result, _ = await ask(agent, "q")
