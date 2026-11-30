@@ -153,6 +153,9 @@ _PORTABLE_FUNCS: frozenset[type[exp.Func]] = frozenset(
     }
 )
 
+# INTERVAL '3 days' 는 단위가 복수형 DAYS 로 파싱된다
+_DATE_UNITS = frozenset({"DAY", "DAYS", "MONTH", "MONTHS", "YEAR", "YEARS"})
+
 
 def _portability_issues(sql: str, expr: exp.Expr) -> list[Issue]:
     issues = [
@@ -161,6 +164,15 @@ def _portability_issues(sql: str, expr: exp.Expr) -> list[Issue]:
         if type(f) not in _PORTABLE_FUNCS
         # CASE 의 WHEN 가지는 If 노드라서 따로 허용한다
         and not (isinstance(f, exp.If) and isinstance(f.parent, exp.Case))
+    ]
+    issues += [
+        Issue(
+            "not_portable",
+            f"날짜 단위 {unit} 는 쓸 수 없다. 일, 월, 연만 쓴다: "
+            f"{n.sql('duckdb')}",
+        )
+        for n in expr.find_all(exp.DateDiff, exp.Interval)
+        if (unit := n.text("unit").upper()) not in _DATE_UNITS
     ]
     try:
         sqlglot.transpile(

@@ -48,6 +48,10 @@ def kinds(sql: str, selected: Collection[str] = ALL) -> list[str]:
         "SELECT DATE_DIFF('day', created_at, order_date) FROM orders",
         (
             "SELECT order_id FROM orders "
+            "WHERE order_date - INTERVAL '3 years' < created_at"
+        ),
+        (
+            "SELECT order_id FROM orders "
             "WHERE order_date + INTERVAL '7' DAY > created_at"
         ),
         (
@@ -95,6 +99,17 @@ def test_valid_sql_has_no_issues(sql: str) -> None:
         ("SELECT IF(price > 1, 1, 0) FROM products", "not_portable"),
         ("SELECT my_udf(price) FROM products", "not_portable"),
         (
+            "SELECT DATE_DIFF('hour', created_at, order_date) FROM orders",
+            "not_portable",
+        ),
+        (
+            (
+                "SELECT order_id FROM orders "
+                "WHERE order_date + INTERVAL 1 HOUR > created_at"
+            ),
+            "not_portable",
+        ),
+        (
             (
                 "SELECT customer_id FROM orders "
                 "EXCEPT ALL SELECT customer_id FROM customers"
@@ -133,3 +148,12 @@ def test_not_portable_message_names_the_function() -> None:
         "SELECT strftime(order_date, '%Y') FROM orders", SCHEMA, ALL
     )
     assert "STRFTIME" in issues[0].message.upper()
+
+
+def test_not_portable_message_names_the_unit() -> None:
+    issues = check_sql(
+        "SELECT DATE_DIFF('hour', created_at, order_date) FROM orders",
+        SCHEMA,
+        ALL,
+    )
+    assert "HOUR" in issues[0].message.upper()
