@@ -109,7 +109,12 @@ def _column_issues(
         columns = {
             t.lower(): {c.lower() for c in cs} for t, cs in schema.items()
         }
-        owners = [n for k, n in tables.items() if name in columns[k]]
+        # 자기 조인도 가리도록 이름이 아니라 쓰인 횟수로 센다
+        owners = [
+            t.alias_or_name
+            for t in expr.find_all(exp.Table)
+            if t.name.lower() in tables and name in columns[t.name.lower()]
+        ]
         bare = any(
             c.name.lower() == name and not c.table
             for c in expr.find_all(exp.Column)

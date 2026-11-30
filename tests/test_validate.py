@@ -127,6 +127,13 @@ def test_valid_sql_has_no_issues(sql: str) -> None:
         ),
         (
             (
+                "SELECT order_id FROM orders o JOIN orders p "
+                "ON o.order_id = p.order_id"
+            ),
+            "ambiguous",
+        ),
+        (
+            (
                 "SELECT o.name FROM orders o JOIN customers c "
                 "ON o.customer_id = c.customer_id JOIN products p "
                 "ON p.name = c.name"
