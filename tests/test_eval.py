@@ -1,7 +1,36 @@
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
 
-from t2s_agent.eval import normalize_rows
+from fakes import BAD, ans, make, sel
+
+from t2s_agent.eval import evaluate, normalize_rows
+from t2s_agent.execute import DuckDBExecutor, ExecutionError, Row
+from t2s_agent.validate import Issue
+
+ITEMS = [
+    {
+        "id": "q1",
+        "question": "고객 이름",
+        "tables": ["customers"],
+        "gold_result": [["김하늘"], ["이바다"]],
+        "order_matters": False,
+    },
+    {
+        "id": "q2",
+        "question": "주문 날짜",
+        "tables": ["orders"],
+        "gold_result": [["2025-03-05"], ["2025-03-20"], ["2025-04-01"]],
+        "order_matters": True,
+    },
+    {
+        "id": "q3",
+        "question": "고객별 주문",
+        "tables": ["customers", "orders"],
+        "gold_result": [["김하늘", 2]],
+        "order_matters": False,
+    },
+]
 
 
 def test_normalize_rows() -> None:
@@ -12,3 +41,69 @@ def test_normalize_rows() -> None:
 
 def test_normalize_rows_decimal_to_float() -> None:
     assert normalize_rows([[Decimal("15000.50")]]) == [(15000.5,)]
+
+
+async def test_evaluate(data_dir: Path, db_path: Path) -> None:
+    agent, _ = make(
+        data_dir,
+        [
+            sel("customers"),
+            ans("SELECT name FROM customers"),
+            sel("orders"),
+            ans("SELECT order_date FROM orders ORDER BY order_date"),
+            sel("customers"),
+            ans("SELECT name FROM customers"),
+        ],
+    )
+    rows = await evaluate(agent, ITEMS, DuckDBExecutor(db_path))
+    assert [r["correct"] for r in rows] == [True, True, False]
+    assert [r["final_recall"] for r in rows] == [True, True, False]
+    assert rows[0]["llm_calls"] == 2 and rows[0]["tokens"] == 26
+    assert rows[0]["first_tables"] == ["customers"]
+
+
+async def test_first_tables_are_from_first_selection(
+    data_dir: Path, db_path: Path
+) -> None:
+    join = (
+        "SELECT c.name FROM orders o JOIN customers c "
+        "ON o.customer_id = c.customer_id"
+    )
+    agent, _ = make(
+        data_dir,
+        [sel("Customers", "zzz"), ans(join), sel("customers", "orders")]
+        + [ans(join)],
+    )
+    rows = await evaluate(agent, ITEMS[2:], DuckDBExecutor(db_path))
+    assert rows[0]["first_tables"] == ["customers"]
+    assert rows[0]["first_recall"] is False
+    assert rows[0]["tables"] == ["customers", "orders"]
+    assert rows[0]["final_recall"] is True
+    assert rows[0]["attempts"] == 2 and rows[0]["llm_calls"] == 4
+
+
+async def test_agent_error_is_recorded(data_dir: Path, db_path: Path) -> None:
+    agent, _ = make(data_dir, ["JSON이 아님"])
+    rows = await evaluate(agent, ITEMS[:1], DuckDBExecutor(db_path))
+    assert rows[0]["error"] and rows[0]["correct"] is False
+    assert rows[0]["first_tables"] == []
+
+
+async def test_failed_sql_is_incorrect(data_dir: Path, db_path: Path) -> None:
+    agent, _ = make(data_dir, [sel("customers"), ans(BAD)], max_retries=0)
+    rows = await evaluate(agent, ITEMS[:1], DuckDBExecutor(db_path))
+    assert rows[0]["correct"] is False and rows[0]["error"] is None
+
+
+class Broken:
+    def run(self, sql: str) -> list[Row]:
+        raise ExecutionError(Issue("execution", "boom"))
+
+
+async def test_execution_error_is_incorrect(data_dir: Path) -> None:
+    agent, _ = make(
+        data_dir, [sel("customers"), ans("SELECT name FROM customers")]
+    )
+    rows = await evaluate(agent, ITEMS[:1], Broken())
+    assert rows[0]["static_ok"] is True
+    assert rows[0]["correct"] is False and rows[0]["error"] is None
