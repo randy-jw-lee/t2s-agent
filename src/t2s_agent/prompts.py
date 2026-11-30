@@ -35,7 +35,7 @@ _WRITER_RULES = """\
   - 월이나 연 단위로 자르기: DATE_TRUNC('month', d)
   - 두 날짜의 차이: DATE_DIFF('day', a, b)
   - 날짜에 기간 더하기: d + INTERVAL '7' DAY
-  - 날짜 상수: DATE '2025-03-01'"""
+- 날짜 상수는 DATE '2025-03-01' 처럼 쓴다."""
 
 
 def selector_instruction(
