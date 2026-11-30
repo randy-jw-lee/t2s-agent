@@ -60,8 +60,7 @@ uv run python -m t2s_agent.prepare tests/data/mini.dbml build/mini
 ```
 
 위 명령은 테스트용 스키마 `/Users/randy/claude_code/t2s_agent/tests/data/mini.dbml` 을 `/Users/randy/claude_code/t2s_agent/build/mini` 로 바꾼다.
-벤치마크 스키마 `/Users/randy/claude_code/t2s/schema.dbml` 은 아직 없다.
-파일이 나오면 `T2S_DATA_DIR` 에 적은 `/Users/randy/claude_code/t2s_agent/data` 로 바꾼다.
+벤치마크 스키마 `/Users/randy/claude_code/t2s/schema.dbml` 은 `T2S_DATA_DIR` 에 적은 `/Users/randy/claude_code/t2s_agent/data` 로 바꾼다.
 
 ```bash
 uv run python -m t2s_agent.prepare /Users/randy/claude_code/t2s/schema.dbml /Users/randy/claude_code/t2s_agent/data
@@ -213,8 +212,8 @@ DuckDB 파일은 `/Users/randy/claude_code/t2s_agent/tests/conftest.py` 의 `MIN
   키가 없어 부르지 않았다.
 - `adk web` 의 브라우저 화면.
   서버 API만 불러 봤다.
-- 평가의 `--no-exec` 와 `--limit` 를 실제 모델과 함께 쓰는 경우
-- 실제 벤치마크로 잰 기준 성능
+- 평가의 `--no-exec` 와 `--limit` 는 실제 모델과 함께 써 보지 않았다.
+- 실제 벤치마크로 기준 성능을 재지 않았다.
 
 ## 알려진 문제
 
@@ -238,4 +237,4 @@ DuckDB 파일은 `/Users/randy/claude_code/t2s_agent/tests/conftest.py` 의 `MIN
 - `adk run` 과 `adk web` 은 세션을 `/Users/randy/claude_code/t2s_agent/src/t2s_agent/.adk/session.db` 에 저장한다.
   이 폴더는 git이 무시한다.
 - 기준 성능은 아직 재지 못했다.
-  벤치마크(`/Users/randy/claude_code/t2s`)가 DuckDB로 바뀌고 `schema.dbml`, DuckDB 파일, `benchmark.jsonl` 이 나와야 잴 수 있다.
+  `/Users/randy/claude_code/t2s/schema.dbml` 은 나왔지만 벤치마크 질문 파일 `benchmark.jsonl` 이 아직 없다.
