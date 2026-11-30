@@ -59,6 +59,23 @@ def kinds(sql: str, selected: Collection[str] = ALL) -> list[str]:
             "ROUND(AVG(price), 2), UPPER(TRIM(name)) || '!' "
             "FROM products GROUP BY name, price"
         ),
+        (
+            "SELECT c.name FROM customers c WHERE EXISTS "
+            "(SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id)"
+        ),
+        (
+            "SELECT c.name FROM customers c WHERE NOT EXISTS "
+            "(SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id)"
+        ),
+        "SELECT name FROM customers WHERE region_name IN ('a', 'b')",
+        (
+            "SELECT name FROM customers WHERE customer_id NOT IN "
+            "(SELECT customer_id FROM orders)"
+        ),
+        "SELECT name FROM products WHERE price BETWEEN 10 AND 20",
+        "SELECT name FROM customers WHERE name NOT LIKE '김%'",
+        "SELECT name FROM customers WHERE joined_at IS NULL",
+        "SELECT DISTINCT region_name FROM customers",
         "SELECT order_id FROM orders WHERE order_id > 1 AND order_id < 5",
         "SELECT order_id FROM orders WHERE order_id < 1 OR order_id > 5",
         (
