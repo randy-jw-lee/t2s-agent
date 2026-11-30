@@ -1,0 +1,36 @@
+from pathlib import Path
+
+import pytest
+
+from t2s_agent.execute import DuckDBExecutor
+
+
+def test_run_returns_rows(db_path: Path) -> None:
+    rows = DuckDBExecutor(db_path).run(
+        "SELECT name FROM customers ORDER BY customer_id"
+    )
+    assert rows == [("김하늘",), ("이바다",)]
+
+
+def test_standard_date_syntax_runs_as_is(db_path: Path) -> None:
+    rows = DuckDBExecutor(db_path).run(
+        "SELECT EXTRACT(MONTH FROM order_date) AS m, COUNT(*) "
+        "FROM orders GROUP BY 1 ORDER BY 1"
+    )
+    assert rows == [(3, 2), (4, 1)]
+
+
+def test_zero_rows_is_not_an_error(db_path: Path) -> None:
+    assert (
+        DuckDBExecutor(db_path).run(
+            "SELECT name FROM customers WHERE customer_id = 99"
+        )
+        == []
+    )
+
+
+def test_missing_db_file_fails_at_start(tmp_path: Path) -> None:
+    missing = tmp_path / "none.duckdb"
+    with pytest.raises(FileNotFoundError, match="none.duckdb"):
+        DuckDBExecutor(missing)
+    assert not missing.exists()
