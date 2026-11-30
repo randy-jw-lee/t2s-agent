@@ -41,6 +41,20 @@ def kinds(sql: str, selected: Collection[str] = ALL) -> list[str]:
             "ORDER BY order_date DESC) AS rn FROM orders"
         ),
         "SELECT name FROM customers UNION SELECT name FROM products",
+        (
+            "SELECT DATE_TRUNC('month', order_date) AS m, COUNT(*) "
+            "FROM orders GROUP BY 1"
+        ),
+        "SELECT DATE_DIFF('day', created_at, order_date) FROM orders",
+        (
+            "SELECT order_id FROM orders "
+            "WHERE order_date + INTERVAL '7' DAY > created_at"
+        ),
+        (
+            "SELECT CASE WHEN price > 100 THEN 'high' ELSE 'low' END, "
+            "ROUND(AVG(price), 2), UPPER(TRIM(name)) || '!' "
+            "FROM products GROUP BY name, price"
+        ),
     ],
 )
 def test_valid_sql_has_no_issues(sql: str) -> None:
@@ -76,6 +90,17 @@ def test_valid_sql_has_no_issues(sql: str) -> None:
             ),
             "unknown_name",
         ),
+        ("SELECT strftime(order_date, '%Y') FROM orders", "not_portable"),
+        ("SELECT string_agg(name, ',') FROM customers", "not_portable"),
+        ("SELECT IF(price > 1, 1, 0) FROM products", "not_portable"),
+        ("SELECT my_udf(price) FROM products", "not_portable"),
+        (
+            (
+                "SELECT customer_id FROM orders "
+                "EXCEPT ALL SELECT customer_id FROM customers"
+            ),
+            "not_portable",
+        ),
     ],
 )
 def test_issue_kinds(sql: str, kind: str) -> None:
@@ -101,3 +126,10 @@ def test_ambiguous_message_names_the_column() -> None:
         ALL,
     )
     assert "customer_id" in issues[0].message
+
+
+def test_not_portable_message_names_the_function() -> None:
+    issues = check_sql(
+        "SELECT strftime(order_date, '%Y') FROM orders", SCHEMA, ALL
+    )
+    assert "STRFTIME" in issues[0].message.upper()

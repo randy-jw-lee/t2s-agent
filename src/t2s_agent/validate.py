@@ -6,8 +6,13 @@ from dataclasses import dataclass
 from typing import Literal
 
 import sqlglot
-from sqlglot import exp
-from sqlglot.errors import OptimizeError, ParseError, TokenError
+from sqlglot import ErrorLevel, exp
+from sqlglot.errors import (
+    OptimizeError,
+    ParseError,
+    TokenError,
+    UnsupportedError,
+)
 from sqlglot.optimizer.qualify import qualify
 
 IssueKind = Literal[
@@ -45,9 +50,9 @@ def check_sql(
     expr = statements[0]
     tables = _tables(expr)
     issues = _table_issues(tables, schema, selected)
-    if issues:
-        return issues
-    return _column_issues(expr, tables, schema)
+    if not issues:
+        issues = _column_issues(expr, tables, schema)
+    return issues + _portability_issues(sql, expr)
 
 
 def _tables(expr: exp.Expr) -> dict[str, str]:
@@ -114,3 +119,57 @@ def _column_issues(
             return [Issue("ambiguous", msg)]
         return [Issue("unknown_name", f"컬럼을 찾을 수 없다: {e}")]
     return []
+
+
+# 설계 문서 "표준 SQL" 절의 허용 목록. 클래스는 read="duckdb" 로
+# 파싱해 확인했다. DATE_TRUNC 는 TimestampTrunc, DATE '...' 는 Cast
+# 가 되고, || 와 d + INTERVAL 은 함수 노드가 아니다.
+_PORTABLE_FUNCS: frozenset[type[exp.Func]] = frozenset(
+    {
+        exp.Count,
+        exp.Sum,
+        exp.Avg,
+        exp.Min,
+        exp.Max,
+        exp.Coalesce,
+        exp.Nullif,
+        exp.Round,
+        exp.Abs,
+        exp.Upper,
+        exp.Lower,
+        exp.Trim,
+        exp.Substring,
+        exp.Length,
+        exp.Case,
+        exp.Cast,
+        exp.RowNumber,
+        exp.Rank,
+        exp.DenseRank,
+        exp.Lag,
+        exp.Lead,
+        exp.Extract,
+        exp.TimestampTrunc,
+        exp.DateDiff,
+    }
+)
+
+
+def _portability_issues(sql: str, expr: exp.Expr) -> list[Issue]:
+    issues = [
+        Issue("not_portable", f"허용하지 않는 함수다: {f.sql('duckdb')}")
+        for f in expr.find_all(exp.Func)
+        if type(f) not in _PORTABLE_FUNCS
+        # CASE 의 WHEN 가지는 If 노드라서 따로 허용한다
+        and not (isinstance(f, exp.If) and isinstance(f.parent, exp.Case))
+    ]
+    try:
+        sqlglot.transpile(
+            sql,
+            read="duckdb",
+            write="bigquery",
+            unsupported_level=ErrorLevel.RAISE,
+        )
+    except UnsupportedError as e:
+        msg = f"BigQuery 로 변환되지 않는다: {e}"
+        issues.append(Issue("not_portable", msg))
+    return issues
