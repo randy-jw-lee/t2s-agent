@@ -131,8 +131,9 @@ DB 접근은 `execute` 에만 둔다.
 테이블 설명과 컬럼 설명은 DBML의 `note` 에서 가져온다.
 타입은 DBML에 적힌 타입을 그대로 적는다.
 
-`schema.dbml` 은 아직 없다.
-그때까지 `t2s_agent.prepare` 는 테스트용으로 만든 작은 DBML로 개발한다.
+`schema.dbml` 은 `/Users/randy/claude_code/t2s/schema.dbml` 에 있다.
+테스트는 테스트용으로 만든 작은 DBML `/Users/randy/claude_code/t2s_agent/tests/data/mini.dbml` 로 한다.
+벤치마크 질문 파일 `benchmark.jsonl` 은 아직 없다.
 
 ## 흐름
 `root_agent` 는 `BaseAgent` 를 상속한 `T2SAgent` 다.
@@ -231,8 +232,19 @@ ADK 1.36.2에서 실험으로 확인한 동작에 맞춘다.
 - 윈도우 함수: `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `LAG`, `LEAD`
 - 날짜 연산 네 가지: 연월일 추출, 월이나 연 단위로 자르기, 두 날짜의 차이, 날짜에 기간 더하기
   - 날짜 차이와 기간 더하기의 단위는 일, 월, 연만 허용한다.
+  - 추출의 단위는 연, 월, 일만 허용한다.
+    `DOW`, `WEEK`, `EPOCH`, `HOUR` 같은 단위는 허용하지 않는다.
+  - 자르기의 단위는 월, 연만 허용한다.
+    주 단위로 자르면 주가 시작하는 요일이 DuckDB와 BigQuery에서 달라 뜻이 바뀐다.
 
 `LIMIT` 은 ISO 표준이 아니지만 DuckDB와 BigQuery가 모두 받으므로 허용한다.
+
+집계 함수(`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`)를 윈도우로 쓰면서 `ORDER BY` 를 붙이면 NULL 정렬을 방향에 맞춰 적는다.
+- 오름차순은 `NULLS FIRST` 를 적는다.
+- 내림차순은 `NULLS LAST` 를 적는다.
+  적지 않아도 DuckDB의 기본값이 `NULLS LAST` 라 통과한다.
+- 반대 조합인 오름차순 `NULLS LAST` 와 내림차순 `NULLS FIRST` 는 BigQuery의 집계 윈도우로 표현할 수 없어서 sqlglot 30.35.0이 변환을 거부한다.
+  `NULLS` 를 적지 않은 오름차순도 DuckDB에서는 `NULLS LAST` 라 거부된다.
 
 실험으로 확인한 것 (DuckDB 2.0.1, sqlglot 30.35.0)
 - DuckDB는 `EXTRACT(YEAR FROM d)`, `DATE_TRUNC('month', d)`, `DATE_DIFF('day', a, b)`, `d + INTERVAL '7' DAY`, `DATE '2025-03-01'` 을 그대로 실행한다.

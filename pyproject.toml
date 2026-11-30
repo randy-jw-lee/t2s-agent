@@ -1,0 +1,52 @@
+[project]
+name = "t2s-agent"
+version = "0.1.0"
+description = "Korean text-to-SQL agent on Google ADK"
+readme = "README.md"
+authors = [
+    { name = "이상욱", email = "randy@ahha.ai" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=2.0.1",
+    "google-adk~=1.36.0",
+    "litellm>=1.83.7,<=1.83.14",
+    "pydbml>=1.2.1",
+    "python-dotenv>=1.2.2",
+    "sqlglot>=30.35.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.8,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]
+eval = [
+    "t2sgen",
+]
+
+[tool.uv.sources]
+t2sgen = { path = "../t2s", editable = true }
+
+[tool.uv]
+default-groups = ["dev", "eval"]
+
+[tool.ruff]
+line-length = 79
+extend-exclude = ["docs"]
+
+[tool.mypy]
+strict = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["ignore::DeprecationWarning:pydbml.*"]

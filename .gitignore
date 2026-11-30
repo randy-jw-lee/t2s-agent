@@ -1,9 +1,10 @@
 .venv/
 __pycache__/
 .env
-data/
+/data/
 build/
 .superpowers/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+.adk/
