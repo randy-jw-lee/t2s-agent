@@ -55,7 +55,14 @@ def test_valid_sql_has_no_issues(sql: str) -> None:
         ("SELECT 'abc", "syntax"),
         ("DELETE FROM orders", "not_select"),
         ("SELECT 1; SELECT 2", "not_select"),
+        ("SELECT name FROM customer", "unknown_name"),
     ],
 )
 def test_issue_kinds(sql: str, kind: str) -> None:
     assert kinds(sql) == [kind]
+
+
+def test_table_not_selected_is_unknown_name() -> None:
+    issues = check_sql("SELECT name FROM products", SCHEMA, {"orders"})
+    assert [i.kind for i in issues] == ["unknown_name"]
+    assert "products" in issues[0].message
