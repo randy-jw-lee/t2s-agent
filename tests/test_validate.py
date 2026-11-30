@@ -59,6 +59,40 @@ def kinds(sql: str, selected: Collection[str] = ALL) -> list[str]:
             "ROUND(AVG(price), 2), UPPER(TRIM(name)) || '!' "
             "FROM products GROUP BY name, price"
         ),
+        "SELECT name, price FROM products ORDER BY price DESC, name LIMIT 10",
+        (
+            "SELECT CASE WHEN price > 100 THEN 'a' WHEN price > 10 THEN 'b' "
+            "ELSE 'c' END AS g, CAST(price AS INTEGER) FROM products"
+        ),
+        "SELECT COUNT(DISTINCT customer_id) FROM orders",
+        "SELECT name || ' (' || region_name || ')' FROM customers",
+        (
+            "SELECT c.name, (SELECT COUNT(*) FROM orders o "
+            "WHERE o.customer_id = c.customer_id) AS n FROM customers c"
+        ),
+        (
+            "SELECT t.customer_id, t.n FROM (SELECT customer_id, COUNT(*) "
+            "AS n FROM orders GROUP BY customer_id) AS t WHERE t.n > 1"
+        ),
+        (
+            "SELECT order_id, "
+            "RANK() OVER (PARTITION BY customer_id ORDER BY order_date), "
+            "DENSE_RANK() OVER (ORDER BY order_date DESC), "
+            "LAG(order_date) OVER (ORDER BY order_date), "
+            "LEAD(order_date, 1) OVER (ORDER BY order_date), "
+            "SUM(order_id) OVER (PARTITION BY customer_id) FROM orders"
+        ),
+        (
+            "SELECT COALESCE(region_name, '없음'), NULLIF(name, ''), "
+            "ABS(-1), LOWER(name), LENGTH(name), SUBSTRING(name, 1, 2) "
+            "FROM customers"
+        ),
+        (
+            "SELECT EXTRACT(MONTH FROM order_date), "
+            "DATE_DIFF('year', created_at, order_date), "
+            "order_date + INTERVAL 1 MONTH FROM orders"
+        ),
+        "SELECT name FROM customers UNION ALL SELECT name FROM products",
         (
             "SELECT c.name FROM customers c WHERE EXISTS "
             "(SELECT 1 FROM orders o WHERE o.customer_id = c.customer_id)"
