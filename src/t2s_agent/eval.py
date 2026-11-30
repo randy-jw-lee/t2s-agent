@@ -8,7 +8,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, time
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from google.adk.events import Event
 from t2sgen.qa import read_jsonl, results_match
@@ -44,16 +44,24 @@ async def evaluate(
     agent: T2SAgent,
     items: Sequence[Mapping[str, Any]],
     executor: Executor,
+    out: TextIO | None = None,
 ) -> list[dict[str, Any]]:
     """질문을 하나씩 에이전트에 돌려 질문마다 채점한 행을 만든다.
 
-    executor 는 에이전트의 실행기와 별개로 채점에만 쓴다.
+    executor 는 에이전트의 실행기와 별개로 채점에만 쓴다. out 을 주면
+    질문이 끝날 때마다 행을 한 줄씩 써서 중간에 멈춰도 남게 한다.
     """
     rows: list[dict[str, Any]] = []
     for item in items:
         row = await _score(agent, item, executor)
-        mark = "정답" if row["correct"] else "오답"
+        if row["error"] is not None:
+            mark = f"오류: {row['error']}"
+        else:
+            mark = "정답" if row["correct"] else "오답"
         print(f"{row['id']}: {mark}", file=sys.stderr)
+        if out is not None:
+            out.write(json.dumps(row, ensure_ascii=False) + "\n")
+            out.flush()
         rows.append(row)
     return rows
 
@@ -82,19 +90,20 @@ def summarize(rows: Sequence[Mapping[str, Any]]) -> dict[str, float | int]:
 async def _score(
     agent: T2SAgent, item: Mapping[str, Any], executor: Executor
 ) -> dict[str, Any]:
-    # 한 질문 때문에 평가 전체를 멈추지 않고 오류를 기록해 둔다
+    # 한 질문 때문에 평가 전체를 멈추지 않고 오류를 기록해 둔다. 채점기의
+    # DB 연결 오류처럼 에이전트 밖에서 난 예외도 여기서 잡는다.
     try:
         result, events = await ask(agent, item["question"])
+        return _row(
+            item,
+            result,
+            _first_tables(agent, events),
+            events,
+            correct=_correct(item, result, executor),
+            error=None,
+        )
     except Exception as e:  # noqa: BLE001
         return _row(item, None, [], [], correct=False, error=str(e))
-    return _row(
-        item,
-        result,
-        _first_tables(agent, events),
-        events,
-        correct=_correct(item, result, executor),
-        error=None,
-    )
 
 
 def _row(
@@ -169,19 +178,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     settings = load_settings()
     items: list[dict[str, Any]] = read_jsonl(args.benchmark)
     grader = DuckDBExecutor(args.db)
-    agent = build_agent(
-        settings.model,
-        load_catalog(settings.data_dir),
-        settings.data_dir,
-        None if args.no_exec else grader,
-        settings.max_retries,
-        settings.temperature,
-    )
-    rows = asyncio.run(evaluate(agent, items[: args.limit], grader))
-    args.out.write_text(
-        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
-        encoding="utf-8",
-    )
+    # LLM 을 부르기 전에 열어 잘못된 경로가 바로 드러나게 한다
+    with args.out.open("w", encoding="utf-8") as out:
+        agent = build_agent(
+            settings.model,
+            load_catalog(settings.data_dir),
+            settings.data_dir,
+            None if args.no_exec else grader,
+            settings.max_retries,
+            settings.temperature,
+        )
+        rows = asyncio.run(evaluate(agent, items[: args.limit], grader, out))
     print(json.dumps(summarize(rows), ensure_ascii=False))
     return 0
 

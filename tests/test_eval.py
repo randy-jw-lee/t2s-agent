@@ -1,3 +1,4 @@
+import io
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -5,6 +6,8 @@ from pathlib import Path
 import pytest
 from fakes import BAD, ans, make, sel
 
+from t2s_agent import eval as eval_module
+from t2s_agent.config import Settings
 from t2s_agent.eval import evaluate, main, normalize_rows, summarize
 from t2s_agent.execute import DuckDBExecutor, ExecutionError, Row
 from t2s_agent.validate import Issue
@@ -126,6 +129,74 @@ async def test_execution_error_is_incorrect(data_dir: Path) -> None:
     rows = await evaluate(agent, ITEMS[:1], Broken())
     assert rows[0]["static_ok"] is True
     assert rows[0]["correct"] is False and rows[0]["error"] is None
+
+
+class Locked:
+    def run(self, sql: str) -> list[Row]:
+        raise RuntimeError("DB 잠김")
+
+
+async def test_scoring_error_is_recorded(
+    data_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    agent, _ = make(
+        data_dir,
+        [sel("customers"), ans("SELECT name FROM customers")] * 2,
+    )
+    rows = await evaluate(agent, ITEMS[:2], Locked())
+    assert [r["error"] for r in rows] == ["DB 잠김", "DB 잠김"]
+    assert rows[0]["correct"] is False
+    assert capsys.readouterr().err == "q1: 오류: DB 잠김\nq2: 오류: DB 잠김\n"
+
+
+class Peeking:
+    """채점할 때마다 그 시점에 out 에 쓰인 내용을 남긴다."""
+
+    def __init__(self, db_path: Path, out: io.StringIO) -> None:
+        self.inner = DuckDBExecutor(db_path)
+        self.out = out
+        self.seen: list[str] = []
+
+    def run(self, sql: str) -> list[Row]:
+        self.seen.append(self.out.getvalue())
+        return self.inner.run(sql)
+
+
+async def test_rows_are_written_as_each_question_finishes(
+    data_dir: Path, db_path: Path
+) -> None:
+    agent, _ = make(
+        data_dir,
+        [sel("customers"), ans("SELECT name FROM customers")] * 2,
+    )
+    out = io.StringIO()
+    grader = Peeking(db_path, out)
+    await evaluate(agent, ITEMS[:2], grader, out)
+    assert grader.seen[0] == ""
+    assert '"id": "q1"' in grader.seen[1]
+    assert len(out.getvalue().splitlines()) == 2
+
+
+def test_main_bad_out_path_fails_before_agent(
+    tmp_path: Path,
+    db_path: Path,
+    data_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    bench = tmp_path / "bench.jsonl"
+    bench.write_text("", encoding="utf-8")
+    built: list[object] = []
+    monkeypatch.setattr(
+        eval_module,
+        "load_settings",
+        lambda: Settings("fake", data_dir, None, 2, None),
+    )
+    monkeypatch.setattr(eval_module, "build_agent", lambda *a: built.append(a))
+    out = tmp_path / "none" / "out.jsonl"
+    argv = [str(bench), "--db", str(db_path), "--out", str(out)]
+    with pytest.raises(FileNotFoundError):
+        main(argv)
+    assert built == []
 
 
 def test_summarize_empty() -> None:
