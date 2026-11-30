@@ -168,6 +168,15 @@ _PORTABLE_FUNCS: frozenset[type[exp.Func]] = frozenset(
 # INTERVAL '3 days' 는 단위가 복수형 DAYS 로 파싱된다
 _DATE_UNITS = frozenset({"DAY", "DAYS", "MONTH", "MONTHS", "YEAR", "YEARS"})
 
+# 노드마다 단위를 담은 속성과 허용 단위가 다르다. EXTRACT 는 단위를
+# this 에 둔다.
+_UNIT_RULES: tuple[tuple[type[exp.Expr], str, frozenset[str], str], ...] = (
+    (exp.DateDiff, "unit", _DATE_UNITS, "일, 월, 연"),
+    (exp.Interval, "unit", _DATE_UNITS, "일, 월, 연"),
+    (exp.Extract, "this", frozenset({"YEAR", "MONTH", "DAY"}), "일, 월, 연"),
+    (exp.TimestampTrunc, "unit", frozenset({"MONTH", "YEAR"}), "월, 연"),
+)
+
 
 def _portability_issues(sql: str, expr: exp.Expr) -> list[Issue]:
     issues = [
@@ -180,11 +189,12 @@ def _portability_issues(sql: str, expr: exp.Expr) -> list[Issue]:
     issues += [
         Issue(
             "not_portable",
-            f"날짜 단위 {unit} 는 쓸 수 없다. 일, 월, 연만 쓴다: "
+            f"날짜 단위 {unit} 는 쓸 수 없다. {label}만 쓴다: "
             f"{n.sql('duckdb')}",
         )
-        for n in expr.find_all(exp.DateDiff, exp.Interval)
-        if (unit := n.text("unit").upper()) not in _DATE_UNITS
+        for cls, attr, allowed, label in _UNIT_RULES
+        for n in expr.find_all(cls)
+        if (unit := n.text(attr).upper()) not in allowed
     ]
     try:
         sqlglot.transpile(

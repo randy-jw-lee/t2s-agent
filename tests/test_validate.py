@@ -271,3 +271,36 @@ def test_prompt_examples_pass_validation(shape: str) -> None:
     assert shape in writer_instruction("질문", "문서", None)
     sql = f"SELECT {shape} FROM t"
     assert check_sql(sql, {"t": ["d", "a", "b", "x"]}, {"t"}) == []
+
+
+@pytest.mark.parametrize(
+    ("expr", "unit"),
+    [
+        ("EXTRACT(DOW FROM order_date)", "DOW"),
+        ("EXTRACT(WEEK FROM order_date)", "WEEK"),
+        ("EXTRACT(EPOCH FROM created_at)", "EPOCH"),
+        ("EXTRACT(HOUR FROM created_at)", "HOUR"),
+        ("DATE_TRUNC('week', order_date)", "WEEK"),
+        ("DATE_TRUNC('quarter', order_date)", "QUARTER"),
+        ("DATE_TRUNC('hour', created_at)", "HOUR"),
+        ("DATE_TRUNC('day', order_date)", "DAY"),
+    ],
+)
+def test_extract_and_trunc_units_are_limited(expr: str, unit: str) -> None:
+    issues = check_sql(f"SELECT {expr} FROM orders", SCHEMA, ALL)
+    assert [i.kind for i in issues] == ["not_portable"]
+    assert unit in issues[0].message
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "EXTRACT(YEAR FROM order_date)",
+        "EXTRACT(month FROM order_date)",
+        "EXTRACT(DAY FROM order_date)",
+        "DATE_TRUNC('month', order_date)",
+        "DATE_TRUNC('year', order_date)",
+    ],
+)
+def test_extract_and_trunc_allowed_units(expr: str) -> None:
+    assert kinds(f"SELECT {expr} FROM orders") == []
