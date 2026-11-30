@@ -1,0 +1,44 @@
+Table customers {
+  customer_id int [pk, note: '고객 번호']
+  name varchar [note: '고객 이름']
+  region_name varchar [note: '고객이 사는 지역 이름']
+  joined_at date [note: '가입한 날짜']
+
+  Note: '''
+  쇼핑몰에 가입한 고객
+  고객 한 명이 한 행이다
+  '''
+}
+
+Table products {
+  product_id int [pk, note: '상품 번호']
+  name varchar [note: '상품 이름']
+  price decimal [note: '상품 한 개의 판매 가격']
+
+  Note: '판매하는 상품'
+}
+
+Table orders {
+  order_id int [pk, note: '주문 번호']
+  customer_id int [note: '주문한 고객 번호']
+  order_date date [note: '주문한 날짜']
+  created_at timestamp [note: '주문 행을 만든 시각']
+
+  Note: '고객이 넣은 주문 한 건'
+}
+
+Table order_items {
+  order_id int [note: '주문 번호']
+  product_id int [note: '주문한 상품 번호']
+  quantity int [note: '주문한 수량']
+
+  indexes {
+    (order_id, product_id) [pk]
+  }
+
+  Note: '주문에 담긴 상품 한 줄'
+}
+
+Ref: orders.customer_id > customers.customer_id
+Ref: order_items.order_id > orders.order_id
+Ref: order_items.product_id > products.product_id
