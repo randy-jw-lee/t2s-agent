@@ -1,6 +1,8 @@
 """테이블 카탈로그를 읽는다."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -50,3 +52,16 @@ def parse_catalog(text: str) -> Catalog:
             )
         tables[name] = TableEntry(name, description.strip(), columns)
     return Catalog(text, tables)
+
+
+def load_catalog(data_dir: Path) -> Catalog:
+    return parse_catalog((data_dir / "catalog.md").read_text("utf-8"))
+
+
+def load_table_docs(data_dir: Path, names: Sequence[str]) -> str:
+    """`tables/<이름>.md` 를 받은 순서대로 빈 줄 하나를 두고 잇는다."""
+    docs = (
+        (data_dir / "tables" / f"{n}.md").read_text("utf-8").rstrip("\n")
+        for n in names
+    )
+    return "\n\n".join(docs)
