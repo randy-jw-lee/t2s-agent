@@ -33,3 +33,36 @@ def test_missing_model_is_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("T2S_DATA_DIR", "/d")
     with pytest.raises(RuntimeError, match="T2S_MODEL"):
         load_settings()
+
+
+@pytest.fixture
+def required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("T2S_MODEL", "m")
+    monkeypatch.setenv("T2S_DATA_DIR", "/d")
+    monkeypatch.delenv("T2S_TEMPERATURE", raising=False)
+    monkeypatch.delenv("T2S_MAX_RETRIES", raising=False)
+
+
+@pytest.mark.usefixtures("required")
+def test_empty_max_retries_is_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("T2S_MAX_RETRIES", "")
+    assert load_settings().max_retries == 2
+
+
+@pytest.mark.usefixtures("required")
+@pytest.mark.parametrize("value", ["-1", "abc", "1.5"])
+def test_bad_max_retries_is_error(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("T2S_MAX_RETRIES", value)
+    with pytest.raises(RuntimeError, match=f"T2S_MAX_RETRIES.*'{value}'"):
+        load_settings()
+
+
+@pytest.mark.usefixtures("required")
+def test_bad_temperature_is_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("T2S_TEMPERATURE", "abc")
+    with pytest.raises(RuntimeError, match="T2S_TEMPERATURE.*'abc'"):
+        load_settings()
