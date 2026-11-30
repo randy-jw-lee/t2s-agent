@@ -1,12 +1,14 @@
 """DB 에 닿지 않고 SQL 을 정적으로 검사한다."""
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import ParseError, TokenError
+from sqlglot.errors import OptimizeError, ParseError, TokenError
+from sqlglot.optimizer.qualify import qualify
 
 IssueKind = Literal[
     "syntax",
@@ -42,7 +44,10 @@ def check_sql(
         return [Issue("not_select", "SELECT 가 아닌 문장이다")]
     expr = statements[0]
     tables = _tables(expr)
-    return _table_issues(tables, schema, selected)
+    issues = _table_issues(tables, schema, selected)
+    if issues:
+        return issues
+    return _column_issues(expr, tables, schema)
 
 
 def _tables(expr: exp.Expr) -> dict[str, str]:
@@ -72,3 +77,40 @@ def _table_issues(
             continue
         issues.append(Issue("unknown_name", msg))
     return issues
+
+
+_UNRESOLVED_COLUMN = re.compile(r"Column '([^']+)'")
+
+
+def _column_issues(
+    expr: exp.Expr,
+    tables: Mapping[str, str],
+    schema: Mapping[str, Sequence[str]],
+) -> list[Issue]:
+    """qualify 가 풀지 못한 컬럼을 찾는다.
+
+    qualify 는 모호한 컬럼도 없는 컬럼과 같은 메시지로 보고한다. 그래서
+    한정 없이 쓴 컬럼이 쿼리의 테이블 둘 이상에 있으면 ambiguous 로
+    가른다.
+    """
+    typed: dict[str, object] = {
+        t: dict.fromkeys(cols, "UNKNOWN") for t, cols in schema.items()
+    }
+    try:
+        qualify(expr.copy(), schema=typed, dialect="duckdb")
+    except OptimizeError as e:
+        match = _UNRESOLVED_COLUMN.search(str(e))
+        name = match.group(1).lower() if match else ""
+        columns = {
+            t.lower(): {c.lower() for c in cs} for t, cs in schema.items()
+        }
+        owners = [n for k, n in tables.items() if name in columns[k]]
+        bare = any(
+            c.name.lower() == name and not c.table
+            for c in expr.find_all(exp.Column)
+        )
+        if len(owners) > 1 and bare:
+            msg = f"컬럼 '{name}' 이 {', '.join(owners)} 에 모두 있다"
+            return [Issue("ambiguous", msg)]
+        return [Issue("unknown_name", f"컬럼을 찾을 수 없다: {e}")]
+    return []

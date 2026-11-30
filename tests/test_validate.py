@@ -56,6 +56,26 @@ def test_valid_sql_has_no_issues(sql: str) -> None:
         ("DELETE FROM orders", "not_select"),
         ("SELECT 1; SELECT 2", "not_select"),
         ("SELECT name FROM customer", "unknown_name"),
+        ("SELECT nmae FROM customers", "unknown_name"),
+        (
+            "WITH t AS (SELECT name FROM customers) SELECT t.zzz FROM t",
+            "unknown_name",
+        ),
+        (
+            (
+                "SELECT customer_id FROM orders o JOIN customers c "
+                "ON o.customer_id = c.customer_id"
+            ),
+            "ambiguous",
+        ),
+        (
+            (
+                "SELECT o.name FROM orders o JOIN customers c "
+                "ON o.customer_id = c.customer_id JOIN products p "
+                "ON p.name = c.name"
+            ),
+            "unknown_name",
+        ),
     ],
 )
 def test_issue_kinds(sql: str, kind: str) -> None:
@@ -66,3 +86,18 @@ def test_table_not_selected_is_unknown_name() -> None:
     issues = check_sql("SELECT name FROM products", SCHEMA, {"orders"})
     assert [i.kind for i in issues] == ["unknown_name"]
     assert "products" in issues[0].message
+
+
+def test_message_names_the_column() -> None:
+    issues = check_sql("SELECT nmae FROM customers", SCHEMA, ALL)
+    assert "nmae" in issues[0].message
+
+
+def test_ambiguous_message_names_the_column() -> None:
+    issues = check_sql(
+        "SELECT customer_id FROM orders o JOIN customers c "
+        "ON o.customer_id = c.customer_id",
+        SCHEMA,
+        ALL,
+    )
+    assert "customer_id" in issues[0].message
