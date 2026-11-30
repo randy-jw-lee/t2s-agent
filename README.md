@@ -228,6 +228,11 @@ DuckDB 파일은 `/Users/randy/claude_code/t2s_agent/tests/conftest.py` 의 `MIN
   내림차순은 `NULLS` 를 적지 않아도 통과하지만 프롬프트는 `NULLS LAST` 를 적게 한다.
 - `DATE_TRUNC` 는 BigQuery로 바꾸면 `TIMESTAMP_TRUNC` 가 된다.
   `DATE` 컬럼에 쓰면 결과 타입이 달라질 수 있으므로 BigQuery 실행기를 붙일 때 확인해야 한다.
+- 정적 검증의 허용 목록은 함수만 검사하므로 함수가 아닌 DuckDB 전용 구문은 통과한다.
+  `ASOF JOIN`, `GLOB`, `name[1:2]`, `LIMIT 10%`, `USING SAMPLE` 이 그렇다.
+  같은 SELECT 안에서 앞 컬럼의 별칭을 다시 쓰는 것(`price * 2 AS p2, p2 + 1`), WHERE에서 SELECT의 별칭을 쓰는 것, `날짜 + 정수`, `날짜 - 날짜` 도 통과한다.
+  이 구문들은 BigQuery에서 돌지 않거나 뜻이 달라진다.
+  프롬프트가 허용 목록을 주므로 모델이 쓸 가능성은 낮다고 보고 검증기는 고치지 않았다.
 - 정적 검증의 오류 메시지는 sqlglot이 다시 쓴 함수 이름을 보여 준다.
   예를 들어 `string_agg` 를 썼는데 메시지에는 `LISTAGG` 로 나온다.
 - 평가에서 에이전트가 예외를 낸 질문은 호출 수와 토큰 수가 0으로 기록된다.
