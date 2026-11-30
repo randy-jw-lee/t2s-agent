@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from t2s_agent.catalog import parse_catalog
-from t2s_agent.prepare import dbml_to_docs
+from t2s_agent.catalog import load_catalog, load_table_docs, parse_catalog
+from t2s_agent.prepare import dbml_to_docs, main
 
 MINI = Path(__file__).parent / "data" / "mini.dbml"
 
@@ -42,3 +42,22 @@ def test_table_doc_has_columns_types_and_keys() -> None:
     assert "| order_date | date |" in doc
     assert "PK" in doc
     assert "customers.customer_id" in doc
+
+
+def test_cli_writes_files(tmp_path: Path) -> None:
+    assert main([str(MINI), str(tmp_path)]) == 0
+    assert load_catalog(tmp_path).resolve("orders") == "orders"
+    assert "# orders" in load_table_docs(tmp_path, ["orders"])
+
+
+def test_cli_reports_missing_note(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dbml = tmp_path / "bad.dbml"
+    dbml.write_text("Table t {\n  a int\n}\n", encoding="utf-8")
+    assert main([str(dbml), str(tmp_path / "out")]) == 1
+    assert "t.a" in capsys.readouterr().err
+
+
+def test_data_dir_fixture_has_all_tables(data_dir: Path) -> None:
+    assert len(load_catalog(data_dir).tables) == 4

@@ -1,5 +1,9 @@
 """DBML 스키마를 카탈로그와 테이블별 md 로 바꾼다."""
 
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from pydbml import PyDBML
@@ -69,3 +73,31 @@ def dbml_to_docs(dbml_text: str) -> tuple[str, dict[str, str]]:
     lines = [_catalog_line(t) for t in tables]
     catalog = "# 카탈로그\n\n" + "\n".join(lines) + "\n"
     return catalog, {t.name: _table_doc(t, parsed.refs) for t in tables}
+
+
+def write_docs(dbml_path: Path, data_dir: Path) -> None:
+    """DBML 을 `catalog.md` 와 `tables/<테이블명>.md` 로 쓴다."""
+    catalog, docs = dbml_to_docs(dbml_path.read_text(encoding="utf-8"))
+    tables_dir = data_dir / "tables"
+    tables_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "catalog.md").write_text(catalog, encoding="utf-8")
+    for name, doc in docs.items():
+        (tables_dir / f"{name}.md").write_text(doc, encoding="utf-8")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """DBML 을 데이터 폴더로 변환하고, note 가 빠지면 1 을 돌려준다."""
+    parser = argparse.ArgumentParser(prog="python -m t2s_agent.prepare")
+    parser.add_argument("dbml", type=Path)
+    parser.add_argument("data_dir", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        write_docs(args.dbml, args.data_dir)
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
